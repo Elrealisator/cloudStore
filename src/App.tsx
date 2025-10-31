@@ -167,8 +167,8 @@ function App() {
       avatar: "https://images.pexels.com/photos/1239291/pexels-photo-1239291.jpeg?auto=compress&cs=tinysrgb&w=150&h=150&fit:crop"
     },
     {
-      name: "Dr. Eureka",
-      role: "Cabinet Médical",
+      name: "ing. Jamie ross",
+      role: "data analyste",
       content: "Stockage sécurisé pour nos dossiers patients. Conformité RGPD respectée. Une solution professionnelle made in Cameroun !",
       rating: 5,
       avatar: "https://images.pexels.com/photos/612999/pexels-photo-612999.jpeg?auto=compress&cs=tinysrgb&w=150&h=150&fit:crop"
