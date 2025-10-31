@@ -17,11 +17,9 @@ import axios from 'axios'; // Import de Axios pour les requêtes HTTP
 
 interface SignupPageProps {
   onBack: () => void;
-  // Modifier onSuccess pour potentiellement passer des données si nécessaire,
-  // bien que pour l'inscription avec email de confirmation,
-  // on affiche juste un message à l'utilisateur.
+  // onSuccess peut être utilisé pour notifier le composant parent qu'une inscription a réussi.
   onSuccess: () => void;
-  // Ajouter une prop pour rediriger vers la page de connexion
+  // onLoginRedirect est utilisé pour rediriger l'utilisateur vers la page de connexion après l'inscription.
   onLoginRedirect: () => void;
 }
 
@@ -30,7 +28,8 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
     firstName: '',
     lastName: '',
     email: '',
-    // Le champ 'phone' est ici pour la 2FA future. Strapi peut le stocker dans le modèle User.
+    // Le champ 'phone' est ici pour la 2FA future.
+    // Pour que Strapi le stocke, vous devrez étendre le modèle User par défaut.
     phone: '',
     password: '',
     confirmPassword: ''
@@ -42,17 +41,17 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
   const [errorMessage, setErrorMessage] = useState(''); // État pour gérer les messages d'erreur
   const [successMessage, setSuccessMessage] = useState(''); // État pour gérer les messages de succès
 
-
   // URL de base de votre API Strapi.
-  // Assurez-vous que cette URL est correcte pour votre environnement (local ou déployé).
- const STRAPI_API_URL = import.meta.env.VITE_STRAPI_API_URL || 'http://localhost:1337';
+  // Elle est lue depuis le fichier .env via Vite.
+  const STRAPI_API_URL = import.meta.env.VITE_STRAPI_API_URL || 'http://localhost:1337';
 
   // Gère les changements dans les champs du formulaire
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
-    // Effacer le message d'erreur dès que l'utilisateur commence à taper à nouveau
+    // Effacer les messages dès que l'utilisateur commence à taper à nouveau
     setErrorMessage('');
+    setSuccessMessage('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -66,44 +65,46 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
       return;
     }
     if (!acceptTerms) {
-      setErrorMessage('Vous devez accepter les conditions d\'utilisation.');
+      setErrorMessage('Vous devez accepter les conditions d\'utilisation et la politique de confidentialité.');
       return;
     }
-    // Ajoutez d'autres validations si nécessaire (ex: complexité du mot de passe, format du numéro de téléphone)
+    if (formData.password.length < 6) { // Exemple: Strapi par défaut requiert 6 caractères min
+        setErrorMessage('Le mot de passe doit contenir au moins 6 caractères.');
+        return;
+    }
+    // Ajoutez d'autres validations côté client ici (ex: format email, numéro de téléphone)
 
     setIsSubmitting(true);
 
     try {
       // Préparer les données pour Strapi.
-      // Strapi s'attend à 'username', 'email', 'password'.
-      // Pour le moment, nous utilisons l'email comme 'username' pour simplifier.
-      // Le 'phone' peut être ajouté comme un champ personnalisé dans le modèle User de Strapi
-      // ou géré dans un champ additionnel si vous avez étendu le plugin users-permissions.
+      // L'endpoint d'inscription local de Strapi attend 'username', 'email', 'password'.
+      // Par défaut, nous utilisons l'email comme 'username' pour simplifier.
+      // Si vous voulez stocker firstName, lastName et phone, vous devrez étendre
+      // le modèle User du plugin Users & Permissions dans Strapi.
       const payload = {
-        username: formData.email, // Souvent l'email est utilisé comme nom d'utilisateur par défaut
+        username: formData.email, // L'email est souvent utilisé comme username par défaut
         email: formData.email,
         password: formData.password,
-        // Si vous avez ajouté un champ 'phone' à votre modèle utilisateur Strapi (extension du plugin users-permissions)
-        // vous pouvez l'envoyer ici. Sinon, Strapi l'ignorera par défaut.
-        phone: formData.phone // S'assurer que Strapi est configuré pour accepter ce champ
+        // Si vous avez étendu le modèle User de Strapi pour ces champs, vous pouvez les inclure:
+        // firstName: formData.firstName,
+        // lastName: formData.lastName,
+        // phone: formData.phone,
       };
 
+      // Envoi de la requête POST à l'endpoint d'inscription de Strapi
       const response = await axios.post(`${STRAPI_API_URL}/api/auth/local/register`, payload);
 
       if (response.status === 200) {
-        // Inscription réussie. Strapi envoie un e-mail de confirmation.
-        setSuccessMessage('Compte créé avec succès ! Vérifiez votre email pour activer votre compte. Vous serez redirigé dans quelques secondes.');
-        // Appelez onSuccess pour notifier le composant parent ou pour gérer la redirection.
-        // Ici, on redirige vers la page de connexion après un court délai.
+        // Inscription réussie. Strapi envoie un e-mail de confirmation si activé.
+        setSuccessMessage('Compte créé avec succès ! Vérifiez votre email pour activer votre compte. Vous serez redirigé vers la page de connexion dans quelques secondes.');
+        
+        // Redirige l'utilisateur vers la page de connexion après un court délai.
         setTimeout(() => {
           onLoginRedirect(); // Redirige l'utilisateur vers la page de connexion
-          onSuccess(); // Signale que l'opération est un succès
+          onSuccess(); // Signale que l'opération est un succès au composant parent
         }, 3000); // Redirection après 3 secondes
-      } else {
-        // Gérer les cas où le statut n'est pas 200 mais l'API a quand même retourné une erreur
-        // Cela est moins courant avec axios si le statut est hors 2xx, car il lèvera une erreur.
-        setErrorMessage('Une erreur inattendue est survenue lors de l\'inscription.');
-      }
+      } 
 
     } catch (error: any) {
       // Gérer les erreurs de l'API Strapi (ex: email déjà pris, validation échouée)
@@ -113,28 +114,29 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
         // L'API Strapi a répondu avec un statut d'erreur (ex: 400 Bad Request)
         const strapiError = error.response.data.error;
         if (strapiError && strapiError.message) {
+          // Afficher le message d'erreur spécifique de Strapi
           setErrorMessage(strapiError.message);
         } else {
-          setErrorMessage('Erreur du serveur : ' + error.response.statusText);
+          // Message d'erreur générique si le message spécifique n'est pas trouvé
+          setErrorMessage('Une erreur est survenue lors de l\'inscription. Veuillez vérifier vos informations.');
         }
       } else if (error.request) {
         // La requête a été faite mais aucune réponse n'a été reçue (ex: serveur Strapi non démarré)
-        setErrorMessage('Impossible de se connecter au serveur. Veuillez réessayer plus tard.');
+        setErrorMessage('Impossible de se connecter au serveur Strapi. Veuillez vérifier que le backend est démarré.');
       } else {
         // Autre chose s'est produite lors de la configuration de la requête
         setErrorMessage('Une erreur inattendue est survenue. Veuillez vérifier votre connexion internet.');
       }
     } finally {
-      setIsSubmitting(false); // Arrêter l'indicateur de chargement
+      setIsSubmitting(false); // Arrêter l'indicateur de chargement, que ce soit un succès ou un échec
     }
   };
 
-  const handleSocialSignup = (provider: string) => {
-    // Pour l'intégration des réseaux sociaux avec Strapi, vous redirigeriez l'utilisateur
-    // vers une route d'authentification Strapi spécifique (ex: /api/connect/google)
-    // Strapi gérera ensuite la redirection vers Google/Facebook, la connexion, et la redirection vers votre frontend.
-    // Pour l'instant, c'est juste une alerte.
-    alert(`Inscription avec ${provider} - Fonctionnalité à venir`);
+  const handleSocialSignup = (provider: 'Google' | 'Facebook') => {
+    // Redirige l'utilisateur vers l'endpoint d'authentification sociale de Strapi.
+    // Strapi gérera ensuite la redirection vers Google/Facebook, la connexion,
+    // et la redirection vers votre frontend.
+    window.location.href = `${STRAPI_API_URL}/api/connect/${provider.toLowerCase()}`;
   };
 
   return (
@@ -236,7 +238,7 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
 
           {/* Signup Form */}
           <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Name Fields */}
+            {/* Name Fields (firstName, lastName) - Note: Strapi's default register doesn't use these directly. */}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label htmlFor="firstName" className="block text-sm font-medium text-gray-700 mb-2">
@@ -245,10 +247,10 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
                 <input
                   type="text"
                   id="firstName"
-                  name="firstName" // Ajout de l'attribut name
+                  name="firstName"
                   required
                   value={formData.firstName}
-                  onChange={handleChange} // Utilisation de la nouvelle fonction handleChange
+                  onChange={handleChange}
                   className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                   placeholder="Votre prénom"
                 />
@@ -260,10 +262,10 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
                 <input
                   type="text"
                   id="lastName"
-                  name="lastName" // Ajout de l'attribut name
+                  name="lastName"
                   required
                   value={formData.lastName}
-                  onChange={handleChange} // Utilisation de la nouvelle fonction handleChange
+                  onChange={handleChange}
                   className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                   placeholder="Votre nom"
                 />
@@ -280,17 +282,17 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
                 <input
                   type="email"
                   id="email"
-                  name="email" // Ajout de l'attribut name
+                  name="email"
                   required
                   value={formData.email}
-                  onChange={handleChange} // Utilisation de la nouvelle fonction handleChange
+                  onChange={handleChange}
                   className="w-full pl-12 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                   placeholder="votre@email.com"
                 />
               </div>
             </div>
 
-            {/* Phone Field */}
+            {/* Phone Field - Note: Strapi's default register doesn't use this directly. */}
             <div>
               <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-2">
                 Téléphone (optionnel)
@@ -298,9 +300,9 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
               <input
                 type="tel"
                 id="phone"
-                name="phone" // Ajout de l'attribut name
+                name="phone"
                 value={formData.phone}
-                onChange={handleChange} // Utilisation de la nouvelle fonction handleChange
+                onChange={handleChange}
                 className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                 placeholder="+237 6XX XXX XXX"
               />
@@ -316,10 +318,10 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
                 <input
                   type={showPassword ? "text" : "password"}
                   id="password"
-                  name="password" // Ajout de l'attribut name
+                  name="password"
                   required
                   value={formData.password}
-                  onChange={handleChange} // Utilisation de la nouvelle fonction handleChange
+                  onChange={handleChange}
                   className="w-full pl-12 pr-12 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                   placeholder="Minimum 8 caractères"
                 />
@@ -343,10 +345,10 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
                 <input
                   type={showConfirmPassword ? "text" : "password"}
                   id="confirmPassword"
-                  name="confirmPassword" // Ajout de l'attribut name
+                  name="confirmPassword"
                   required
                   value={formData.confirmPassword}
-                  onChange={handleChange} // Utilisation de la nouvelle fonction handleChange
+                  onChange={handleChange}
                   className="w-full pl-12 pr-12 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                   placeholder="Répétez votre mot de passe"
                 />
@@ -420,7 +422,7 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
             <p className="text-gray-600">
               Déjà un compte ?{' '}
               <button
-                onClick={onLoginRedirect} // Utilisation de la nouvelle prop pour la redirection
+                onClick={onLoginRedirect}
                 className="text-emerald-600 hover:text-emerald-700 font-medium underline"
               >
                 Connectez-vous

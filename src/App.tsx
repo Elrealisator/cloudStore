@@ -146,28 +146,28 @@ function App() {
 
   const testimonials = [
     {
-      name: "Marie Ngono",
-      role: "Directrice RH, Entreprise Douala",
+      name: "Franck SOUOP",
+      role: "Directeur AGRO-R, Entreprise Douala",
       content: "CloudStore Cameroun a révolutionné notre gestion documentaire. Fini les documents perdus ! L'équipe de Divant est très professionnelle.",
       rating: 5,
       avatar: "https://images.pexels.com/photos/774909/pexels-photo-774909.jpeg?auto=compress&cs=tinysrgb&w=150&h=150&fit=crop"
     },
     {
-      name: "Jean-Paul Mballa",
-      role: "Photographe Professionnel",
+      name: "clovis WETE",
+      role: "Dounier & Transitaire",
       content: "Parfait pour sauvegarder mes photos de mariage. Le paiement Orange Money est très pratique. Service client réactif !",
       rating: 5,
       avatar: "https://images.pexels.com/photos/1222271/pexels-photo-1222271.jpeg?auto=compress&cs=tinysrgb&w=150&h=150&fit=crop"
     },
     {
-      name: "Famille Tchoumi",
+      name: "Famille TCHUISSEU",
       role: "Utilisateurs Famille",
       content: "Nos souvenirs de famille sont en sécurité. Interface simple, même ma grand-mère arrive à l'utiliser ! Merci CloudStore.",
       rating: 5,
       avatar: "https://images.pexels.com/photos/1239291/pexels-photo-1239291.jpeg?auto=compress&cs=tinysrgb&w=150&h=150&fit:crop"
     },
     {
-      name: "Dr. Kameni",
+      name: "Dr. Eureka",
       role: "Cabinet Médical",
       content: "Stockage sécurisé pour nos dossiers patients. Conformité RGPD respectée. Une solution professionnelle made in Cameroun !",
       rating: 5,
