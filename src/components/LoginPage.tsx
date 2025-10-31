@@ -9,50 +9,49 @@ import {
   Chrome,
   Facebook,
   LogIn,
-  FileText, // Importez FileText pour le logo
-  Smartphone, // Nouvelle icône pour le téléphone/SMS
-  CheckCircle, // Pour les messages de succès ou de confirmation
-  AlertCircle // Pour les messages d'erreur
+  FileText, 
+  Smartphone,
+  CheckCircle,
+  AlertCircle 
 } from 'lucide-react';
-import axios from 'axios'; // Import de Axios pour les requêtes HTTP
+import axios from 'axios';
 
 interface LoginPageProps {
   onBack: () => void;
-  onSuccess: (jwt: string, user: any) => void; // Maintenant, on passe le JWT et l'objet utilisateur
-  onNavigateToSignup: () => void; // Pour naviguer vers la page d'inscription
+  onSuccess: (jwt: string, user: any) => void;
+  onNavigateToSignup: () => void;
+  // Ajout de la redirection pour le mot de passe oublié
+  onForgotPasswordRedirect: () => void; 
 }
 
-const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSignup }) => {
+const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSignup, onForgotPasswordRedirect }) => {
   const [formData, setFormData] = useState({
     email: '',
     password: ''
   });
-  // Nouvel état pour le code 2FA
   const [twoFactorCode, setTwoFactorCode] = useState('');
-  // État pour savoir si la 2FA est requise
   const [isTwoFactorRequired, setIsTwoFactorRequired] = useState(false);
-  // État pour stocker l'ID de l'utilisateur en attente de 2FA
   const [userIdFor2FA, setUserIdFor2FA] = useState<number | null>(null);
 
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState(''); // Pour afficher les erreurs
-  const [successMessage, setSuccessMessage] = useState(''); // Pour les messages de succès
+  const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
 
-  // URL de base de votre API Strapi.
-  const STRAPI_API_URL = import.meta.env.VITE_STRAPI_API_URL || 'http://localhost:1337';
+  // CORRECTION: Utilisation de l'URL fixe pour garantir la connexion dans cet environnement.
+  const STRAPI_API_URL = 'http://localhost:1337';
 
   // Gère les changements dans les champs du formulaire
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
-    setErrorMessage(''); // Effacer l'erreur en cas de nouvelle saisie
+    setErrorMessage('');
   };
 
   // Gère les changements pour le champ du code 2FA
   const handleTwoFactorCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setTwoFactorCode(e.target.value);
-    setErrorMessage(''); // Effacer l'erreur en cas de nouvelle saisie
+    setErrorMessage('');
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -63,40 +62,39 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
 
     try {
       const response = await axios.post(`${STRAPI_API_URL}/api/auth/local`, {
-        identifier: formData.email, // Strapi utilise 'identifier' pour l'email ou le username
+        identifier: formData.email,
         password: formData.password,
       });
 
-      // Si la 2FA est requise (réponse de votre contrôleur Strapi personnalisé)
+      // Assurez-vous que cette logique est prise en charge par votre contrôleur Strapi
       if (response.data.twoFactorRequired && response.data.user?.id) {
         setIsTwoFactorRequired(true);
         setUserIdFor2FA(response.data.user.id);
         setSuccessMessage('Un code de vérification a été envoyé à votre téléphone. Veuillez le saisir.');
       } else {
-        // Connexion réussie sans 2FA (ou 2FA non activée pour cet utilisateur)
         const { jwt, user } = response.data;
-        // Stocker le JWT (par exemple dans le localStorage)
+        // La gestion du localStorage est correcte pour la pratique web standard
         localStorage.setItem('jwt', jwt);
-        localStorage.setItem('user', JSON.stringify(user)); // Stocker l'utilisateur aussi
+        localStorage.setItem('user', JSON.stringify(user));
 
         setSuccessMessage('Connexion réussie ! Redirection...');
         setTimeout(() => {
-          onSuccess(jwt, user); // Appeler onSuccess avec le JWT et l'utilisateur
+          onSuccess(jwt, user);
         }, 1500);
       }
 
     } catch (error: any) {
       console.error('Erreur de connexion:', error.response || error);
-      if (error.response) {
-        // Erreur de l'API Strapi
-        const strapiError = error.response.data.error;
-        if (strapiError && strapiError.message) {
-          setErrorMessage(strapiError.message);
-        } else {
-          setErrorMessage('Une erreur est survenue lors de la connexion.');
-        }
+      
+      // Gestion des erreurs réseau
+      if (axios.isAxiosError(error) && !error.response) {
+         setErrorMessage("Erreur de connexion au serveur Strapi. Veuillez vous assurer que l'API est démarrée sur " + STRAPI_API_URL + " et que les règles CORS sont configurées correctement.");
+      } else if (error.response && error.response.data && error.response.data.error) {
+         // Gestion des erreurs spécifiques de Strapi
+         const strapiError = error.response.data.error;
+         setErrorMessage(strapiError.message || 'Identifiants incorrects ou une erreur est survenue.');
       } else {
-        setErrorMessage('Impossible de se connecter au serveur. Veuillez réessayer plus tard.');
+        setErrorMessage('Une erreur inconnue est survenue. Veuillez réessayer.');
       }
       setIsSubmitting(false);
     }
@@ -115,7 +113,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
     }
 
     try {
-      // Envoyer le code 2FA à votre endpoint Strapi personnalisé
+      // Endpoint personnalisé de Strapi pour la 2FA
       const response = await axios.post(`${STRAPI_API_URL}/api/auth/two-factor-verify`, {
         userId: userIdFor2FA,
         code: twoFactorCode,
@@ -127,18 +125,16 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
 
       setSuccessMessage('Code vérifié avec succès ! Redirection...');
       setTimeout(() => {
-        onSuccess(jwt, user); // Appeler onSuccess avec le JWT et l'utilisateur
+        onSuccess(jwt, user);
       }, 1500);
 
     } catch (error: any) {
       console.error('Erreur de vérification 2FA:', error.response || error);
-      if (error.response) {
+      if (axios.isAxiosError(error) && !error.response) {
+         setErrorMessage("Erreur de connexion au serveur Strapi. Assurez-vous que l'API est accessible.");
+      } else if (error.response) {
         const strapiError = error.response.data.error;
-        if (strapiError && strapiError.message) {
-          setErrorMessage(strapiError.message);
-        } else {
-          setErrorMessage('Code de vérification invalide ou expiré.');
-        }
+        setErrorMessage(strapiError?.message || 'Code de vérification invalide ou expiré.');
       } else {
         setErrorMessage('Impossible de vérifier le code. Veuillez réessayer.');
       }
@@ -147,10 +143,9 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
     }
   };
 
+  // Remplacement de l'alerte par un message d'erreur/succès
   const handleSocialLogin = (provider: string) => {
-    // Redirection vers l'endpoint d'authentification sociale de Strapi
-    // Exemple pour Google: window.location.href = `${STRAPI_API_URL}/api/connect/google`;
-    alert(`Connexion avec ${provider} - Fonctionnalité à venir`);
+    setErrorMessage(`La connexion avec ${provider} n'est pas encore fonctionnelle. Veuillez utiliser l'email.`);
   };
 
   return (
@@ -162,7 +157,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
         <div className="absolute bottom-32 left-1/3 w-40 h-40 bg-purple-500 rounded-full blur-3xl"></div>
       </div>
 
-      <div className="relative w-full max-w-md">
+      <div className="relative z-10 w-full max-w-md">
         {/* Back Button */}
         <button
           onClick={onBack}
@@ -287,9 +282,10 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
                   </button>
                 </div>
                 <div className="text-right mt-2">
-                  <a href="#" className="text-sm text-emerald-600 hover:text-emerald-700 underline">
+                  {/* CORRECTION: Utilisation du prop pour la navigation */}
+                  <button onClick={onForgotPasswordRedirect} type="button" className="text-sm text-emerald-600 hover:text-emerald-700 underline">
                     Mot de passe oublié ?
-                  </a>
+                  </button>
                 </div>
               </div>
 
@@ -322,7 +318,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
                 <div className="relative">
                   <Smartphone className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
                   <input
-                    type="text" // Le code est généralement du texte ou des chiffres
+                    type="text" 
                     id="twoFactorCode"
                     name="twoFactorCode"
                     required
@@ -330,7 +326,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
                     onChange={handleTwoFactorCodeChange}
                     className="w-full pl-12 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                     placeholder="Entrez le code reçu par SMS"
-                    maxLength={6} // Les codes 2FA sont souvent de 6 chiffres
+                    maxLength={6}
                   />
                 </div>
                 <p className="text-sm text-gray-500 mt-2">
@@ -356,11 +352,11 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
                   </>
                 )}
               </button>
-              {/* Option pour renvoyer le code (à implémenter côté Strapi si nécessaire) */}
+              {/* Option pour renvoyer le code (utilise un message au lieu d'une alerte) */}
               <div className="text-center">
                 <button
                   type="button"
-                  onClick={() => alert('Fonctionnalité de renvoi de code à implémenter.')}
+                  onClick={() => setSuccessMessage('Si le code n\'arrive pas, vérifiez votre numéro ou contactez le support.')}
                   className="text-sm text-emerald-600 hover:text-emerald-700 underline mt-2"
                 >
                   Renvoyer le code

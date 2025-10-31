@@ -29,7 +29,6 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
     lastName: '',
     email: '',
     // Le champ 'phone' est ici pour la 2FA future.
-    // Pour que Strapi le stocke, vous devrez étendre le modèle User par défaut.
     phone: '',
     password: '',
     confirmPassword: ''
@@ -42,8 +41,8 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
   const [successMessage, setSuccessMessage] = useState(''); // État pour gérer les messages de succès
 
   // URL de base de votre API Strapi.
-  // Elle est lue depuis le fichier .env via Vite.
-  const STRAPI_API_URL = import.meta.env.VITE_STRAPI_API_URL || 'http://localhost:1337';
+  // URL par défaut pour garantir que le composant fonctionne sans erreur d'environnement.
+  const STRAPI_API_URL = 'http://localhost:1337/api';
 
   // Gère les changements dans les champs du formulaire
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -68,43 +67,66 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
       setErrorMessage('Vous devez accepter les conditions d\'utilisation et la politique de confidentialité.');
       return;
     }
-    if (formData.password.length < 6) { // Exemple: Strapi par défaut requiert 6 caractères min
+    if (formData.password.length < 6) { // Strapi par défaut requiert 6 caractères min
         setErrorMessage('Le mot de passe doit contenir au moins 6 caractères.');
         return;
     }
-    // Ajoutez d'autres validations côté client ici (ex: format email, numéro de téléphone)
+    // Note: Le champ téléphone (optionnel) n'est pas vérifié ici.
 
     setIsSubmitting(true);
 
     try {
-      // Préparer les données pour Strapi.
-      // L'endpoint d'inscription local de Strapi attend 'username', 'email', 'password'.
-      // Par défaut, nous utilisons l'email comme 'username' pour simplifier.
-      // Si vous voulez stocker firstName, lastName et phone, vous devrez étendre
-      // le modèle User du plugin Users & Permissions dans Strapi.
-      const payload = {
-        username: formData.email, // L'email est souvent utilisé comme username par défaut
+      // ÉTAPE 1 : PRÉPARATION DES DONNÉES ET INSCRIPTION MINIMALE
+
+      // CORRECTION: Extraction de la partie avant le '@' pour le nom d'utilisateur
+      const email = formData.email;
+      const usernameFromEmail = email.includes('@') ? email.split('@')[0] : email;
+
+      const registerPayload = {
+        username: usernameFromEmail, // <-- Utilisation du nom d'utilisateur extrait
         email: formData.email,
         password: formData.password,
-        // Si vous avez étendu le modèle User de Strapi pour ces champs, vous pouvez les inclure:
-        // firstName: formData.firstName,
-        // lastName: formData.lastName,
-        // phone: formData.phone,
       };
 
-      // Envoi de la requête POST à l'endpoint d'inscription de Strapi
-      const response = await axios.post(`${STRAPI_API_URL}/api/auth/local/register`, payload);
+      const response1 = await axios.post(`${STRAPI_API_URL}/auth/local/register`, registerPayload);
 
-      if (response.status === 200) {
-        // Inscription réussie. Strapi envoie un e-mail de confirmation si activé.
-        setSuccessMessage('Compte créé avec succès ! Vérifiez votre email pour activer votre compte. Vous serez redirigé vers la page de connexion dans quelques secondes.');
+      if (response1.status !== 200) {
+        // Cette erreur est capturée par le bloc catch, mais c'est une sécurité
+        throw new Error('Inscription initiale échouée.');
+      }
+
+      // Récupérer le JWT et l'ID utilisateur
+      const { jwt, user } = response1.data; 
+
+      // ÉTAPE 2 : MISE À JOUR DES CHAMPS PERSONNALISÉS (prenom, nom, telephone)
+      const updatePayload = {
+        // Mappage des champs Front-end vers les champs Back-end de Strapi
+        prenom: formData.firstName,
+        nom: formData.lastName,
+        telephone: formData.phone,
+      };
+
+      // Requête PUT pour mettre à jour l'utilisateur (nécessite le JWT)
+      const response2 = await axios.put(`${STRAPI_API_URL}/users/${user.id}`, updatePayload, {
+        headers: {
+            Authorization: `Bearer ${jwt}`,
+        },
+      });
+
+      if (response2.status === 200) {
+        // Inscription ET mise à jour réussies.
+        setSuccessMessage('Compte créé et détails enregistrés avec succès ! Vous serez redirigé vers la page de connexion dans quelques secondes.');
         
         // Redirige l'utilisateur vers la page de connexion après un court délai.
         setTimeout(() => {
           onLoginRedirect(); // Redirige l'utilisateur vers la page de connexion
           onSuccess(); // Signale que l'opération est un succès au composant parent
         }, 3000); // Redirection après 3 secondes
-      } 
+
+      } else {
+        // Si l'inscription a marché (Étape 1) mais la mise à jour échoue (Étape 2)
+        setErrorMessage('Inscription réussie, mais échec de l\'enregistrement des informations supplémentaires. Veuillez vous connecter et mettre à jour votre profil.');
+      }
 
     } catch (error: any) {
       // Gérer les erreurs de l'API Strapi (ex: email déjà pris, validation échouée)
@@ -122,7 +144,7 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
         }
       } else if (error.request) {
         // La requête a été faite mais aucune réponse n'a été reçue (ex: serveur Strapi non démarré)
-        setErrorMessage('Impossible de se connecter au serveur Strapi. Veuillez vérifier que le backend est démarré.');
+        setErrorMessage('Impossible de se connecter au serveur Strapi. Veuillez vérifier que le backend est démarré et que CORS est bien configuré (localhost:3000 autorisé).');
       } else {
         // Autre chose s'est produite lors de la configuration de la requête
         setErrorMessage('Une erreur inattendue est survenue. Veuillez vérifier votre connexion internet.');
@@ -134,9 +156,9 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
 
   const handleSocialSignup = (provider: 'Google' | 'Facebook') => {
     // Redirige l'utilisateur vers l'endpoint d'authentification sociale de Strapi.
-    // Strapi gérera ensuite la redirection vers Google/Facebook, la connexion,
-    // et la redirection vers votre frontend.
-    window.location.href = `${STRAPI_API_URL}/api/connect/${provider.toLowerCase()}`;
+    // Utilisation de l'URL sans le /api pour la connexion sociale.
+    const baseUrl = STRAPI_API_URL.replace('/api', '');
+    window.location.href = `${baseUrl}/connect/${provider.toLowerCase()}`;
   };
 
   return (
@@ -323,7 +345,7 @@ const SignupPage: React.FC<SignupPageProps> = ({ onBack, onSuccess, onLoginRedir
                   value={formData.password}
                   onChange={handleChange}
                   className="w-full pl-12 pr-12 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
-                  placeholder="Minimum 8 caractères"
+                  placeholder="Minimum 6 caractères" // Mis à jour pour Strapi par défaut
                 />
                 <button
                   type="button"
