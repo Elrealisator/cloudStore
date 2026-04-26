@@ -39,6 +39,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
   const [successMessage, setSuccessMessage] = useState('');
 
   // CORRECTION: Utilisation de l'URL fixe pour garantir la connexion dans cet environnement.
+  // ATTENTION: Si vous testez sur mobile, remplacez 'localhost' par l'adresse IP de votre ordinateur !
   const STRAPI_API_URL = 'http://localhost:1337';
 
   // Gère les changements dans les champs du formulaire
@@ -143,10 +144,21 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
     }
   };
 
-  // Remplacement de l'alerte par un message d'erreur/succès
-  const handleSocialLogin = (provider: string) => {
-    setErrorMessage(`La connexion avec ${provider} n'est pas encore fonctionnelle. Veuillez utiliser l'email.`);
+  // =========================================================================
+  // LOGIQUE DE CONNEXION SOCIALE MISE À JOUR
+  // =========================================================================
+  const handleSocialLogin = (provider: 'google' | 'facebook') => {
+    setErrorMessage('');
+    setSuccessMessage('Redirection vers le fournisseur de connexion...');
+
+    // L'URL de redirection est fixée par Strapi et utilise l'URL de base.
+    // Ex: http://localhost:1337/api/connect/google
+    const redirectUrl = `${STRAPI_API_URL}/api/connect/${provider}`;
+    
+    // Redirection immédiate
+    window.location.href = redirectUrl;
   };
+  // =========================================================================
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-blue-50 to-purple-50 flex items-center justify-center p-4">
@@ -193,14 +205,16 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, onSuccess, onNavigateToSi
           {/* Social Login Buttons */}
           <div className="space-y-3 mb-6">
             <button
-              onClick={() => handleSocialLogin('Google')}
+              // Changement de l'appel pour utiliser le provider 'google' pour Strapi
+              onClick={() => handleSocialLogin('google')}
               className="w-full flex items-center justify-center space-x-3 bg-white border-2 border-gray-200 hover:border-gray-300 text-gray-700 font-medium py-3 px-4 rounded-xl transition-all hover:shadow-md"
             >
               <Chrome className="w-5 h-5 text-blue-500" />
               <span>Se connecter avec Google</span>
             </button>
             <button
-              onClick={() => handleSocialLogin('Facebook')}
+              // Changement de l'appel pour utiliser le provider 'facebook' pour Strapi
+              onClick={() => handleSocialLogin('facebook')}
               className="w-full flex items-center justify-center space-x-3 bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-4 rounded-xl transition-all hover:shadow-md"
             >
               <Facebook className="w-5 h-5" />
